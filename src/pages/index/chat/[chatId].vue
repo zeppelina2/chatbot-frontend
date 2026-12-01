@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import MessageList from "@/components/MessageList.vue";
@@ -25,8 +25,7 @@ const containerRef = computed<HTMLElement | null>(() => {
 });
 
 const {
-  isNearBottom,
-  updateScrollPosition,
+  followBottomOnUpdate,
   scrollToBottom,
 } = useChatScroll(containerRef);
 
@@ -133,13 +132,15 @@ const handleSendMessage = async (content: string) => {
   const optimistic = messagesStore.addOptimisticMessage(id, content);
   dialoguesStore.moveDialogueToTop(id);
 
-  scrollToBottom("smooth");
+  scrollToBottom();
 
   await sendMessage(id, optimistic);
 };
 
 watch(chatId, async (id) => {
   if (!id) return;
+
+  scrollToBottom();
 
   const pending = messagesStore.getPendingMessage(id);
 
@@ -149,17 +150,14 @@ watch(chatId, async (id) => {
   } else if (!loaderStore.isGenerationLoading(id)) {
     await loadMessages(id);
   }
-
-  if (chatId.value === id) await scrollToBottom();
 }, { immediate: true });
 
-// Следим за видимым чатом, включая возврат из другого диалога во время стрима.
-watch(() => messages.value[messages.value.length - 1]?.content, async () => {
-  const id = chatId.value;
-  if (!isNearBottom.value) return;
-  await nextTick();
-  if (chatId.value === id && isNearBottom.value) await scrollToBottom();
-});
+// Измеряем положение до того, как Vue отрисует новую высоту сообщения.
+watch(
+  [messages, () => messages.value[messages.value.length - 1]?.content, isGenerationLoading],
+  followBottomOnUpdate,
+  { flush: "pre" },
+);
 </script>
 
 <template>
@@ -167,7 +165,6 @@ watch(() => messages.value[messages.value.length - 1]?.content, async () => {
     <BaseScrollArea
       ref="scrollAreaRef"
       class="chat-page__scroll-area"
-      @scroll="updateScrollPosition"
     >
       <div class="chat-page__messages">
         <p v-if="errors[chatId]" role="alert" className="ws-error">{{ errors[chatId] }}</p>
