@@ -5,11 +5,12 @@ import { useRoute } from "vue-router";
 import MessageList from "@/components/MessageList.vue";
 import ChatInput from "@/components/ui/ChatInput.vue";
 import BaseScrollArea from "@/components/ui/BaseScrollArea.vue";
-import { useMessagesStore, ClientMessage } from "@/stores/messages-store";
+import { useMessagesStore, type ClientMessage } from "@/stores/messages-store";
 import { apiMessageList } from "@/api/messages";
-import { apiGenerateWithTools } from "@/api/llm";
+import { apiStreamWithTools } from "@/api/llm";
 import { useDialoguesStore } from "@/stores/dialogues-store";
 import { useChatScroll } from "@/composables/useChatScroll";
+import { useAuthStore } from "@/stores/auth-store";
 import { useLoaderStore } from "@/stores/loader-store";
 
 const route = useRoute("//chat/[chatId]");
@@ -31,183 +32,134 @@ const {
 
 const dialoguesStore = useDialoguesStore();
 
+const auth = useAuthStore();
 const loaderStore = useLoaderStore();
 const isGenerationLoading = computed(() =>
   loaderStore.isGenerationLoading(chatId.value)
 );
 
-const animateAssistantMessage = async (
-  currentChatId: string,
-  content: string,
-) => {
-  const streamingMessage =
-    messagesStore.addStreamingMessage(currentChatId);
+const errors = ref<Record<string, string>>({});
 
-  const characters = Array.from(content);
-
-  // Ограничиваем количество обновлений примерно до 300,
-  // чтобы длинные ответы не печатались несколько минут.
-  const chunkSize = Math.max(
-    1,
-    Math.ceil(characters.length / 300),
-  );
-
-  for (let index = chunkSize; index <= characters.length; index += chunkSize) {
-    const shouldScroll = isNearBottom.value;
-
-    messagesStore.updateMessageContent(
-      currentChatId,
-      streamingMessage.message_id,
-      characters.slice(0, index).join(""),
-    );
-
-    await nextTick();
-
-    if (shouldScroll) {
-      await scrollToBottom();
-    }
-
-    await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 16);
-    });
-  }
-
-  // Последнее обновление необходимо, если длина текста
-  // не делится на chunkSize без остатка.
-  messagesStore.updateMessageContent(
-    currentChatId,
-    streamingMessage.message_id,
-    content,
-  );
-};
-
-const loadMessages = async (currentChatId: string) => {
+const loadMessages = async (id: string) => {
+  const previous = messagesStore.messagesByChatId[id];
+  const lastId = previous?.[previous.length - 1]?.message_id;
+  const state = messagesStore.messagesByChatId;
   try {
-    const response = await apiMessageList(currentChatId);
-
-    messagesStore.setMessages(
-      currentChatId,
-      response.data.messages,
-    );
+    const { data } = await apiMessageList(id);
+    if (messagesStore.messagesByChatId === state && state[id] === previous
+      && previous?.[previous.length - 1]?.message_id === lastId && !loaderStore.isGenerationLoading(id)) {
+      messagesStore.setMessages(id, data.messages);
+    }
   } catch (error) {
     console.error("Ошибка загрузки сообщений:", error);
   }
 };
 
-const sendMessage = async (
-  currentChatId: string,
-  optimisticMessage: ClientMessage,
-) => {
+const sendMessage = async (id: string, user: ClientMessage, generateName = false) => {
+  const isCurrentSession = auth.captureSession();
+  const isCurrentTurn = () => isCurrentSession() && !!messagesStore.messagesByChatId[id];
+  let draftId: string | undefined;
+  let text = "";
+  delete errors.value[id];
+  loaderStore.startGeneration(id);
+  messagesStore.setMessageStatus(id, user.message_id, "sending");
+
+  const ensureDraft = () => {
+    if (!draftId || !messagesStore.getMessages(id).some((item) => item.message_id === draftId)) {
+      draftId = messagesStore.addStreamingMessage(id).message_id;
+    }
+
+    return draftId;
+  }
+
   try {
-    await scrollToBottom("smooth");
+    if (generateName) {
+      void dialoguesStore.generateDialogueName(user.content, id).catch((error) => {
+        if (isCurrentSession()) console.error("Ошибка генерации имени диалога:", error);
+      });
+    }
 
-    const response = await apiGenerateWithTools(
-      currentChatId,
-      optimisticMessage.content,
-    );
+    if (!isCurrentTurn()) return;
 
-    // Ответ уже получен, генерация закончилась —
-    // вместо лоадера начинаем показывать текст.
-    loaderStore.stopGeneration(currentChatId);
+    const saved = await apiStreamWithTools(id, user.content, {
+      onDelta(chunk) {
+        if (!isCurrentTurn()) return;
+        text += chunk;
+        messagesStore.updateMessageContent(id, ensureDraft(), text);
+      },
+      onReset() {
+        if (!isCurrentTurn()) return;
+        if (draftId) messagesStore.removeMessage(id, draftId);
+        draftId = undefined;
+        text = "";
+      },
+    });
 
-    await animateAssistantMessage(
-      currentChatId,
-      response.data.content,
-    );
+    if (!isCurrentTurn()) return;
 
-    // После анимации заменяем временные сообщения
-    // реальными сообщениями с сервера.
-    await loadMessages(currentChatId);
+    messagesStore.finishStreamingMessage(id, ensureDraft(), saved);
+    messagesStore.setMessageStatus(id, user.message_id, "sent");
+
+    // done содержит ID ответа. ID пользовательского сообщения приходит в истории.
+    try {
+      const { data } = await apiMessageList(id);
+
+      if (isCurrentTurn()) {
+        messagesStore.setMessages(id, data.messages);
+      }
+    } catch (error) {
+      console.error("Не удалось обновить историю:", error);
+    }
   } catch (error) {
-    messagesStore.setMessageStatus(
-      currentChatId,
-      optimisticMessage.message_id,
-      "error",
-    );
+    if (!isCurrentTurn()) return;
 
-    throw error;
+    if (draftId) messagesStore.removeMessage(id, draftId);
+
+    messagesStore.markMessageAsFailed(id, user.message_id);
+    errors.value[id] = error instanceof Error ? error.message : "Ошибка отправки сообщения.";
   } finally {
-    loaderStore.stopGeneration(currentChatId);
+    // После logout в сторе уже может идти другой запрос.
+    if (isCurrentSession()) {
+      loaderStore.stopGeneration(id);
+    }
   }
 };
 
 const handleSendMessage = async (content: string) => {
-  const currentChatId = chatId.value;
+  const id = chatId.value;
 
-  const optimisticMessage =
-    messagesStore.addOptimisticMessage(currentChatId, content);
+  if (!content.trim() || loaderStore.isGenerationLoading(id)) return;
 
-  messagesStore.setMessageStatus(
-    currentChatId,
-    optimisticMessage.message_id,
-    "sending",
-  );
+  const optimistic = messagesStore.addOptimisticMessage(id, content);
+  dialoguesStore.moveDialogueToTop(id);
 
-  // Сразу поднимаем диалог, не дожидаясь ответа API
-  dialoguesStore.moveDialogueToTop(currentChatId);
+  scrollToBottom("smooth");
 
-  loaderStore.startGeneration(currentChatId);
-
-  try {
-    await sendMessage(currentChatId, optimisticMessage);
-  } catch (error) {
-    console.error("Ошибка отправки сообщения:", error);
-  }
+  await sendMessage(id, optimistic);
 };
 
-const handleInitialMessage = async (
-  currentChatId: string,
-  pendingMessage: ClientMessage
-): Promise<boolean> => {
-  // если пользователь пришел со страницы создания нового диалога,
-  // в сторе будет сообщение со статусом "pending"
-  try {
-    loaderStore.startGeneration(currentChatId);
+watch(chatId, async (id) => {
+  if (!id) return;
 
-    messagesStore.setMessageStatus(
-      currentChatId,
-      pendingMessage.message_id,
-      "sending",
-    );
+  const pending = messagesStore.getPendingMessage(id);
 
-    await dialoguesStore.generateDialogueName(
-      pendingMessage.content,
-      currentChatId,
-    );
-
-    await sendMessage(currentChatId, pendingMessage);
-  } catch (error) {
-    console.error(
-      "Ошибка отправки первоначального сообщения:",
-      error,
-    );
+  if (pending && !loaderStore.isGenerationLoading(id)) {
+    await sendMessage(id, pending, true);
+    return;
+  } else if (!loaderStore.isGenerationLoading(id)) {
+    await loadMessages(id);
   }
 
-  return true;
-};
+  if (chatId.value === id) await scrollToBottom();
+}, { immediate: true });
 
-watch(
-  chatId,
-  async (currentChatId) => {
-    if (!currentChatId) {
-      return;
-    }
-
-    const pendingMessage = messagesStore.getPendingMessage(currentChatId);
-    const sendingMessage = messagesStore.getSendingMessage(currentChatId);
-    const hasInitialMessage = !!pendingMessage;
-    const hasSendingMessage = !!sendingMessage;
-
-    if (hasInitialMessage) {
-      await handleInitialMessage(currentChatId, pendingMessage);
-    } else if (!hasSendingMessage) {
-      await loadMessages(currentChatId);
-    }
-
-    await scrollToBottom();
-  },
-  { immediate: true },
-);
+// Следим за видимым чатом, включая возврат из другого диалога во время стрима.
+watch(() => messages.value[messages.value.length - 1]?.content, async () => {
+  const id = chatId.value;
+  if (!isNearBottom.value) return;
+  await nextTick();
+  if (chatId.value === id && isNearBottom.value) await scrollToBottom();
+});
 </script>
 
 <template>
@@ -218,6 +170,7 @@ watch(
       @scroll="updateScrollPosition"
     >
       <div class="chat-page__messages">
+        <p v-if="errors[chatId]" role="alert" className="ws-error">{{ errors[chatId] }}</p>
         <MessageList
           :messages="messages"
           :chat-id="chatId"
@@ -265,6 +218,15 @@ watch(
     padding: 0 24px 24px;
     background-color: var(--surface-page);
   }
+}
+
+.ws-error {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 24px 0 32px;
+  box-sizing: border-box;
+  text-align: right;
 }
 
 @media (max-width: 600px) {
