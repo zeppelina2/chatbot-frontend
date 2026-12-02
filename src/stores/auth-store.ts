@@ -1,4 +1,5 @@
 import axios from "axios";
+import { ref } from 'vue';
 import { defineStore } from "pinia";
 
 import { apiUser, apiLogout } from "@/api/auth";
@@ -8,33 +9,37 @@ interface AuthUser {
   username: string;
 }
 
-export const useAuthStore = defineStore("auth", {
-  state: () => ({
-    user: null as AuthUser | null,
-    sessionVersion: 0,
-  }),
+export const useAuthStore = defineStore("auth", () => {
+  const user = ref<AuthUser | null>(null);
+  const sessionVersion = ref(0);
 
-  actions: {
-    async loadUser() {
-      const { data } = await apiUser();
-      this.user = data;
-    },
+  const loadUser = async() => {
+    const { data } = await apiUser();
+    user.value = data;
+  };
 
-    async logout() {
-      try {
-        await apiLogout();
-        this.sessionVersion += 1;
-        this.user = null;
-      } catch (error) {
-        if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
-      }
-      this.user = null;
-    },
+  const logout = async() => {
+    try {
+      await apiLogout();
+      sessionVersion.value += 1;
+    } catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
+    }
 
-    captureSession(): () => boolean {
-      const version = this.sessionVersion;
+    user.value = null;
+  };
 
-      return () => this.sessionVersion === version;
-    },
-  },
+  const captureSession = (): () => boolean => {
+    const version = sessionVersion.value;
+
+    return () => sessionVersion.value === version;
+  };
+
+  return {
+    user,
+    sessionVersion,
+    loadUser,
+    logout,
+    captureSession
+  }
 });

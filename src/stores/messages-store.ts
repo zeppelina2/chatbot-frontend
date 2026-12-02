@@ -1,6 +1,7 @@
+import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 
-import MessageType from "@/types/message";
+import type MessageType from "@/types/message";
 import Role from "@/types/roles";
 
 export type SendingStatus = "pending" | "sending" | "streaming" | "sent" | "error";
@@ -8,122 +9,140 @@ export interface ClientMessage extends MessageType {
   sendingStatus?: SendingStatus;
 }
 
-export const useMessagesStore = defineStore("messages", {
-  state: () => ({
-    // объект с ключом chatId и значением со списком сообщений данного диалога
-    messagesByChatId: {} as Record<string, ClientMessage[]>,
-    initialMessage: null as string | null,
-  }),
+export const useMessagesStore = defineStore("messages", () => {
+  // объект с ключом chatId и значением со списком сообщений данного диалога
+  const messagesByChatId = ref<Record<string, ClientMessage[]>>({});
+  const initialMessage = ref<string | null>(null);
 
-  getters: {
-    getMessages: (state) => (chatId: string) => {
-      return state.messagesByChatId[chatId] ?? [];
-    },
-    getPendingMessage: (state) => (chatId: string) => {
-      return state.messagesByChatId[chatId]?.find(
-        (message) => message.sendingStatus === "pending",
-      );
-    },
-    getSendingMessage: (state) => (chatId: string) => {
-      return state.messagesByChatId[chatId]?.find(
-        (message) => message.sendingStatus === "sending",
-      );
-    },
-  },
+  const getMessages = computed(() => (chatId: string) =>
+    messagesByChatId.value[chatId] ?? [],
+  );
 
-  actions: {
-    setMessages(chatId: string, messages: MessageType[]) {
-      this.messagesByChatId[chatId] = messages;
-    },
+  const getPendingMessage = computed(() => (chatId: string) =>
+    messagesByChatId.value[chatId]?.find(
+      (message) => message.sendingStatus === "pending",
+    ),
+  );
 
-    setMessageStatus(
-      chatId: string,
-      messageId: string,
-      sendingStatus: SendingStatus,
-    ) {
-      const message = this.messagesByChatId[chatId]?.find(
-        (item) => item.message_id === messageId,
-      );
+  const getSendingMessage = computed(() => (chatId: string) =>
+    messagesByChatId.value[chatId]?.find(
+      (message) => message.sendingStatus === "sending",
+    ),
+  );
 
-      if (message) {
-        message.sendingStatus = sendingStatus;
-      }
-    },
+  function setMessages(chatId: string, messages: MessageType[]) {
+    messagesByChatId.value[chatId] = messages;
+  }
 
-    addOptimisticMessage(chatId: string, content: string) {
-      const now = new Date().toISOString();
+  function setMessageStatus(
+    chatId: string,
+    messageId: string,
+    sendingStatus: SendingStatus,
+  ) {
+    const message = messagesByChatId.value[chatId]?.find(
+      (item) => item.message_id === messageId,
+    );
 
-      const message: ClientMessage = {
-        message_id: crypto.randomUUID(),
-        content,
-        role: Role.USER,
-        created_at: now,
-        updated_at: now,
-        sendingStatus: "pending",
-      };
+    if (message) {
+      message.sendingStatus = sendingStatus;
+    }
+  }
 
-      this.messagesByChatId[chatId] ??= [];
-      this.messagesByChatId[chatId].push(message);
+  function addOptimisticMessage(chatId: string, content: string) {
+    const now = new Date().toISOString();
 
-      return message;
-    },
+    const message: ClientMessage = {
+      message_id: crypto.randomUUID(),
+      content,
+      role: Role.USER,
+      created_at: now,
+      updated_at: now,
+      sendingStatus: "pending",
+    };
 
-    markMessageAsFailed(chatId: string, messageId: string) {
-      const message = this.messagesByChatId[chatId]?.find(
-        (item) => item.message_id === messageId,
-      );
+    messagesByChatId.value[chatId] ??= [];
+    messagesByChatId.value[chatId].push(message);
 
-      if (message) {
-        message.sendingStatus = "error";
-      }
-    },
+    return message;
+  }
 
-    addStreamingMessage(chatId: string): ClientMessage {
-      const message: ClientMessage = {
-        message_id: crypto.randomUUID(),
-        content: "",
-        role: Role.ASSISTANT,
-        sendingStatus: "streaming",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+  function markMessageAsFailed(chatId: string, messageId: string) {
+    const message = messagesByChatId.value[chatId]?.find(
+      (item) => item.message_id === messageId,
+    );
 
-      if (!this.messagesByChatId[chatId]) {
-        this.messagesByChatId[chatId] = [];
-      }
+    if (message) {
+      message.sendingStatus = "error";
+    }
+  }
 
-      this.messagesByChatId[chatId].push(message);
+  function addStreamingMessage(chatId: string): ClientMessage {
+    const message: ClientMessage = {
+      message_id: crypto.randomUUID(),
+      content: "",
+      role: Role.ASSISTANT,
+      sendingStatus: "streaming",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
 
-      return message;
-    },
+    if (!messagesByChatId.value[chatId]) {
+      messagesByChatId.value[chatId] = [];
+    }
 
-    removeMessage(chatId: string, messageId: string) {
-      const list = this.messagesByChatId[chatId];
-      const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
-      if (list && index >= 0) list.splice(index, 1);
-    },
+    messagesByChatId.value[chatId].push(message);
 
-    finishStreamingMessage(chatId: string, messageId: string, saved: MessageType) {
-      const list = this.messagesByChatId[chatId];
-      const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
-      if (list && index >= 0) list.splice(index, 1, { ...saved, sendingStatus: "sent" });
-    },
+    return message;
+  }
 
-    updateMessageContent(
-      chatId: string,
-      messageId: string,
-      content: string,
-    ) {
-      const message = this.messagesByChatId[chatId]?.find(
-        (item) => item.message_id === messageId,
-      );
+  function removeMessage(chatId: string, messageId: string) {
+    const list = messagesByChatId.value[chatId];
+    const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
+    if (list && index >= 0) list.splice(index, 1);
+  }
 
-      if (!message) {
-        return;
-      }
+  function finishStreamingMessage(chatId: string, messageId: string, saved: MessageType) {
+    const list = messagesByChatId.value[chatId];
+    const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
+    if (list && index >= 0) list.splice(index, 1, { ...saved, sendingStatus: "sent" });
+  }
 
-      message.content = content;
-      message.updated_at = new Date().toISOString();
-    },
-  },
+  function updateMessageContent(
+    chatId: string,
+    messageId: string,
+    content: string,
+  ) {
+    const message = messagesByChatId.value[chatId]?.find(
+      (item) => item.message_id === messageId,
+    );
+
+    if (!message) {
+      return;
+    }
+
+    message.content = content;
+    message.updated_at = new Date().toISOString();
+  }
+
+  function $reset() {
+    messagesByChatId.value = {};
+    initialMessage.value = null;
+  }
+
+  return {
+    messagesByChatId,
+    initialMessage,
+    getMessages,
+    getPendingMessage,
+    getSendingMessage,
+    setMessages,
+    setMessageStatus,
+    addOptimisticMessage,
+    markMessageAsFailed,
+    addStreamingMessage,
+    removeMessage,
+    finishStreamingMessage,
+    updateMessageContent,
+    $reset,
+  };
 });
