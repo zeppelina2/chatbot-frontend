@@ -1,40 +1,57 @@
+import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { LoadingType } from "@/types/loading";
 
-export const useLoaderStore = defineStore("loader", {
-  state: () => ({
-    loading: {
+export const useLoaderStore = defineStore("loader", () => {
+  const initialLoading = (): Partial<Record<LoadingType, boolean>> => {
+    return {
       [LoadingType.DIALOGUES]: false,
       [LoadingType.MESSAGES]: false,
       [LoadingType.CREATE_DIALOGUES]: false,
-    } as Partial<Record<LoadingType, boolean>>,
+    };
+  };
 
-    generationByChatId: {} as Record<string, boolean>,
-  }),
+  const loading = ref(initialLoading());
+  const generationByChatId = ref<Record<string, boolean>>({});
 
-  getters: {
-    isLoading: (state) => (type: LoadingType) =>
-      Boolean(state.loading[type]),
+  const isLoading = computed(() => (type: LoadingType) =>
+    Boolean(loading.value[type]),
+  );
 
-    isGenerationLoading: (state) => (chatId: string) =>
-      Boolean(state.generationByChatId[chatId]),
-  },
+  const isGenerationLoading = computed(() => (chatId: string) =>
+    Boolean(generationByChatId.value[chatId]),
+  );
 
-  actions: {
-    start(type: LoadingType) {
-      this.loading[type] = true;
-    },
+  const start = (type: LoadingType) => {
+    loading.value[type] = true;
+  };
 
-    stop(type: LoadingType) {
-      this.loading[type] = false;
-    },
+  const stop = (type: LoadingType) => {
+    loading.value[type] = false;
+  };
 
-    startGeneration(chatId: string) {
-      this.generationByChatId[chatId] = true;
-    },
+  const startGeneration = (chatId: string) => {
+    generationByChatId.value[chatId] = true;
+  };
 
-    stopGeneration(chatId: string) {
-      delete this.generationByChatId[chatId];
-    },
-  },
+  const stopGeneration = (chatId: string) => {
+    delete generationByChatId.value[chatId];
+  };
+
+  const $reset = () => {
+    loading.value = initialLoading();
+    generationByChatId.value = {};
+  };
+
+  return {
+    loading,
+    generationByChatId,
+    isLoading,
+    isGenerationLoading,
+    start,
+    stop,
+    startGeneration,
+    stopGeneration,
+    $reset,
+  };
 });

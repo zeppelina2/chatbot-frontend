@@ -3,9 +3,15 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { useAuthStore } from "@/stores/auth-store";
+import { useDialoguesStore } from "@/stores/dialogues-store";
+import { useLoaderStore } from "@/stores/loader-store";
+import { useMessagesStore } from "@/stores/messages-store";
 
 const router = useRouter();
-const auth = useAuthStore();
+const authStore = useAuthStore();
+const dialoguesStore = useDialoguesStore();
+const loaderStore = useLoaderStore();
+const messagesStore = useMessagesStore();
 const isLoggingOut = ref(false);
 const logoutError = ref("");
 
@@ -15,7 +21,11 @@ const handleLogout = async () => {
   logoutError.value = "";
 
   try {
-    await auth.logout();
+    await authStore.logout();
+    // очищаем стор
+    dialoguesStore.$reset();
+    messagesStore.$reset();
+    loaderStore.$reset();
   } catch {
     logoutError.value = "Не удалось выйти из аккаунта. Попробуй ещё раз.";
     isLoggingOut.value = false;
@@ -26,7 +36,7 @@ const handleLogout = async () => {
     await router.replace("/");
   } finally {
     // Новый экземпляр приложения начнёт работу с пустыми сторами чата.
-    window.location.reload();
+    // window.location.reload();
   }
 };
 </script>
@@ -37,7 +47,7 @@ const handleLogout = async () => {
       <h1 id="account-title" class="account-title">Аккаунт</h1>
       <dl class="q-my-lg">
         <dt class="account-label">Логин</dt>
-        <dd class="account-name">{{ auth.user?.username }}</dd>
+        <dd class="account-name">{{ authStore.user?.username }}</dd>
       </dl>
       <p v-if="logoutError" class="text-negative" role="alert">{{ logoutError }}</p>
       <q-btn
