@@ -97,6 +97,18 @@ export const useMessagesStore = defineStore("messages", {
       return message;
     },
 
+    removeMessage(chatId: string, messageId: string) {
+      const list = this.messagesByChatId[chatId];
+      const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
+      if (list && index >= 0) list.splice(index, 1);
+    },
+
+    finishStreamingMessage(chatId: string, messageId: string, saved: MessageType) {
+      const list = this.messagesByChatId[chatId];
+      const index = list?.findIndex((item) => item.message_id === messageId) ?? -1;
+      if (list && index >= 0) list.splice(index, 1, { ...saved, sendingStatus: "sent" });
+    },
+
     updateMessageContent(
       chatId: string,
       messageId: string,

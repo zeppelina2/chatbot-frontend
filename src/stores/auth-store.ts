@@ -11,6 +11,7 @@ interface AuthUser {
 export const useAuthStore = defineStore("auth", {
   state: () => ({
     user: null as AuthUser | null,
+    sessionVersion: 0,
   }),
 
   actions: {
@@ -22,10 +23,18 @@ export const useAuthStore = defineStore("auth", {
     async logout() {
       try {
         await apiLogout();
+        this.sessionVersion += 1;
+        this.user = null;
       } catch (error) {
         if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
       }
       this.user = null;
+    },
+
+    captureSession(): () => boolean {
+      const version = this.sessionVersion;
+
+      return () => this.sessionVersion === version;
     },
   },
 });

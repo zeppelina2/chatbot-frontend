@@ -28,20 +28,20 @@ const isGenerationLoading = computed(() =>
       </div>
 
       <div v-if="isGenerationLoading" id="message-loader" class="message-list__loader" role="status">
-        <q-avatar class="message-list__loader-avatar" aria-hidden="true">
+        <!-- <q-avatar class="message-list__loader-avatar" aria-hidden="true">
           <q-icon name="auto_awesome" />
-        </q-avatar>
+        </q-avatar> -->
 
         <div class="message-list__loader-content">
-          <div class="message-list__loader-author">
+          <!-- <div class="message-list__loader-author">
             Магнус Фортий Ирриматис
-          </div>
+          </div> -->
 
           <TypingLoader />
 
-          <span class="q-sr-only">
+          <!-- <span class="q-sr-only">
             Готовит ответ
-          </span>
+          </span> -->
         </div>
       </div>
     </div>
