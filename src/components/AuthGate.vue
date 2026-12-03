@@ -36,7 +36,7 @@ const validatePassword = (value: string) => {
   if (!value) return "Введи пароль";
   if (isRegistering.value) {
     const length = Array.from(value).length;
-    if (length < 15 || length > 256) return "Пароль должен содержать от 15 до 256 символов";
+    if (length < 5 || length > 256) return "Пароль должен содержать от 5 до 256 символов";
   }
   return true;
 };
@@ -148,7 +148,7 @@ onMounted(() => checkSession());
           name="password"
           :type="isPasswordVisible ? 'text' : 'password'"
           :autocomplete="isRegistering ? 'new-password' : 'current-password'"
-          :hint="isRegistering ? 'От 15 до 256 символов' : undefined"
+          :hint="isRegistering ? 'От 5 до 256 символов' : undefined"
           :disable="isSubmitting"
           :rules="[validatePassword]"
           hide-bottom-space
