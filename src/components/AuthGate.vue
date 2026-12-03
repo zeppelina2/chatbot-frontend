@@ -5,11 +5,8 @@ import axios from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { apiLogin, apiRegister } from "@/api/auth";
 
-const auth = useAuthStore();
+const authStore = useAuthStore();
 
-type SessionStatus = "checking" | "guest" | "authenticated" | "error";
-
-const status = ref<SessionStatus>("checking");
 const isRegistering = ref(false);
 const username = ref("");
 const password = ref("");
@@ -45,25 +42,25 @@ const validatePassword = (value: string) => {
 };
 
 const checkSession = async (afterLogin = false) => {
-  status.value = "checking";
+  authStore.sessionStatus = "checking";
 
   try {
-    await auth.loadUser();
-    status.value = "authenticated";
+    await authStore.loadUser();
+    authStore.sessionStatus = "authenticated";
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      status.value = "guest";
+      authStore.sessionStatus = "guest";
       if (afterLogin) {
         formError.value = "Вход выполнен, но браузер не подтвердил сессию. Проверь, разрешены ли cookie.";
       }
     } else {
-      status.value = "error";
+      authStore.sessionStatus = "error";
     }
   }
 };
 
 const submitForm = async () => {
-  if (isSubmitting.value || status.value !== "guest") return;
+  if (isSubmitting.value || authStore.sessionStatus !== "guest") return;
 
   isSubmitting.value = true;
   isPasswordVisible.value = false;
@@ -75,6 +72,7 @@ const submitForm = async () => {
       username: username.value.trim(),
       password: password.value,
     };
+
     if (isRegistering.value) {
       const { data } = await apiRegister(credentials.username, credentials.password);
       username.value = data.username;
@@ -108,15 +106,15 @@ onMounted(() => checkSession());
 </script>
 
 <template>
-  <slot v-if="status === 'authenticated' && auth.user" />
+  <slot v-if="authStore.sessionStatus === 'authenticated' && authStore.user" />
 
   <main v-else class="auth-page">
-    <div v-if="status === 'checking'" class="row items-center q-gutter-sm" role="status">
+    <div v-if="authStore.sessionStatus === 'checking'" class="row items-center q-gutter-sm" role="status">
       <q-spinner color="primary" aria-hidden="true" />
       <span>Проверяем сессию…</span>
     </div>
 
-    <div v-else-if="status === 'error'" class="auth-card">
+    <div v-else-if="authStore.sessionStatus === 'error'" class="auth-card">
       <p role="alert">Не удалось проверить сессию. Проверь соединение и попробуй ещё раз.</p>
       <q-btn no-caps outline color="primary" label="Повторить" @click="checkSession()" />
     </div>
