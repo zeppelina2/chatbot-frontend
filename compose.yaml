@@ -1,0 +1,16 @@
+name: magnus-frontend
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    command: ["caddy", "run", "--config", "/etc/caddy/${CADDY_CONFIG:-Caddyfile}", "--adapter", "caddyfile"]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+    volumes:
+      - caddy_data:/data
+
+volumes:
+  caddy_data:
