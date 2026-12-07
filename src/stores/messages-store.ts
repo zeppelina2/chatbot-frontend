@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { v4 as uuidv4 } from "uuid";
 
 import type MessageType from "@/types/message";
 import Role from "@/types/roles";
@@ -52,7 +53,7 @@ export const useMessagesStore = defineStore("messages", () => {
     const now = new Date().toISOString();
 
     const message: ClientMessage = {
-      message_id: crypto.randomUUID(),
+      message_id: uuidv4(),
       content,
       role: Role.USER,
       created_at: now,
@@ -78,7 +79,7 @@ export const useMessagesStore = defineStore("messages", () => {
 
   function addStreamingMessage(chatId: string): ClientMessage {
     const message: ClientMessage = {
-      message_id: crypto.randomUUID(),
+      message_id: uuidv4(),
       content: "",
       role: Role.ASSISTANT,
       sendingStatus: "streaming",
