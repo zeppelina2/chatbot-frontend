@@ -55,8 +55,9 @@
   --avatar-background: var(--q-primary);
   --avatar-text: var(--text-on-primary);
   --avatar-shadow: 0 4px 14px rgb(200 117 56 / 24%);
-  --avatar-main-background: rgba(248, 168, 110, 0.24);
   --avatar-main-shadow: 0px -2px 15px 10px rgba(248, 168, 110, 0.24);
+  --magnus-flame-background: radial-gradient(circle at 50% 68%, #ffd599, #fff1d8 64%, #fffaf0);
+  --magnus-flame-border: #d29b55;
 
   // Markdown
   --markdown-quote-background: #f6f1e7;
@@ -107,7 +108,8 @@ body.body--dark {
   // Аватар Магнуса
   --avatar-shadow: 0 4px 16px rgb(0 0 0 / 28%);
   --avatar-main-shadow: 0px 0px 15px 10px rgb(0 0 0 / 28%);
-  --avatar-main-background: rgb(0 0 0 / 28%);
+  --magnus-flame-background: radial-gradient(circle at 50% 68%, #672635, #26182c 64%, #161323);
+  --magnus-flame-border: #b26b48;
 
   // Markdown
   --markdown-quote-background: #211f30;
