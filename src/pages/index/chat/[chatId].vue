@@ -177,6 +177,7 @@ watch(
 
     <div class="chat-page__input">
       <ChatInput
+        :chat-id="chatId"
         @send="handleSendMessage"
         :disabled="isGenerationLoading"
       />
