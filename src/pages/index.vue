@@ -3,6 +3,7 @@ import { computed, watch, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import AuthGate from "@/components/AuthGate.vue";
+import MagnusFlame from "@/components/ui/MagnusFlame.vue";
 import BaseScrollArea from "@/components/ui/BaseScrollArea.vue";
 import DialogueList from "@/components/DialogueList.vue";
 import ThemeSwitcher from "@/components/ui/ThemeSwitcher.vue";
@@ -210,9 +211,7 @@ const stopResize = (event: PointerEvent) => {
       >
         <div class="drawer">
           <div class="drawer__brand">
-            <q-avatar class="drawer__avatar" size="38px">
-              <img src="/icons/favicon-96x96.png" alt="" />
-            </q-avatar>
+            <MagnusFlame />
 
             <div class="drawer__brand-text">
               <div class="drawer__brand-name">
@@ -392,12 +391,6 @@ const stopResize = (event: PointerEvent) => {
     align-items: center;
     gap: 11px;
     padding: 0 20px 20px;
-  }
-
-  &__avatar {
-    flex-shrink: 0;
-    background-color: var(--avatar-main-background);
-    box-shadow: var(--avatar-main-shadow);
   }
 
   &__brand-text {
