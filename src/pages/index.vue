@@ -8,10 +8,14 @@ import DialogueList from "@/components/DialogueList.vue";
 import ThemeSwitcher from "@/components/ui/ThemeSwitcher.vue";
 import DialogueActions from "@/components/DialogueActions.vue";
 import { useDialoguesStore } from "@/stores/dialogues-store";
+import { useLoaderStore } from "@/stores/loader-store";
+import { useMessagesStore } from "@/stores/messages-store";
 
 const router = useRouter();
 
 const dialoguesStore = useDialoguesStore();
+const loaderStore = useLoaderStore();
+const messagesStore = useMessagesStore();
 
 const leftDrawerOpen = ref(false);
 const isDeleteDialogOpen = ref(false);
@@ -24,6 +28,24 @@ const isSettings = computed(() => /^\/settings\/?$/.test(route.path));
 const currentChatId = computed(() => {
   const params = route.params;
   return "chatId" in params && typeof params.chatId === "string" ? params.chatId : undefined;
+});
+
+const chatStatus = computed(() => {
+  const id = currentChatId.value;
+  if (!id || !loaderStore.isGenerationLoading(id)) return "Готов отвечать";
+
+  const messages = messagesStore.getMessages(id);
+  const lastMessage = messages[messages.length - 1];
+
+  // С первым фрагментом ответа в конце диалога появляется черновик.
+  switch (lastMessage?.sendingStatus) {
+    case "sending":
+      return "Ищу в свитках Академии…";
+    case "streaming":
+      return "Пишу ответ…";
+    default:
+      return "Готов отвечать";
+  }
 });
 
 const currentDialogueName = computed(() => {
@@ -163,9 +185,9 @@ const stopResize = (event: PointerEvent) => {
               {{ isSettings ? "Настройки" : currentDialogueName }}
             </span>
 
-            <span v-if="!isSettings" class="app-header__status">
+            <span v-if="!isSettings" class="app-header__status" role="status">
               <span class="app-header__status-dot"></span>
-              Готов отвечать
+              {{ chatStatus }}
             </span>
           </q-toolbar-title>
           <ThemeSwitcher class="app-header__theme_switcher" />
@@ -224,13 +246,24 @@ const stopResize = (event: PointerEvent) => {
             </div>
           </div>
 
-          <div class="drawer__resize-handle gt-sm" :class="{ 'drawer__resize-handle--active': isResizing }"
-            role="separator" aria-label="Ширина бокового меню" aria-orientation="vertical" :aria-valuenow="drawerWidth"
-            :aria-valuemin="MIN_DRAWER_WIDTH" :aria-valuemax="MAX_DRAWER_WIDTH" tabindex="0"
-            @pointerdown.prevent.stop="startResize" @pointermove="resizeDrawer" @pointerup="stopResize"
-            @pointercancel="stopResize" @lostpointercapture="stopResize"
+          <div
+            class="drawer__resize-handle gt-sm"
+            :class="{ 'drawer__resize-handle--active': isResizing }"
+            role="separator"
+            aria-label="Ширина бокового меню"
+            aria-orientation="vertical"
+            :aria-valuenow="drawerWidth"
+            :aria-valuemin="MIN_DRAWER_WIDTH"
+            :aria-valuemax="MAX_DRAWER_WIDTH"
+            tabindex="0"
+            @pointerdown.prevent.stop="startResize"
+            @pointermove="resizeDrawer"
+            @pointerup="stopResize"
+            @pointercancel="stopResize"
+            @lostpointercapture="stopResize"
             @keydown.left.prevent="setDrawerWidth(drawerWidth - 10)"
-            @keydown.right.prevent="setDrawerWidth(drawerWidth + 10)"></div>
+            @keydown.right.prevent="setDrawerWidth(drawerWidth + 10)"
+          ></div>
         </div>
       </q-drawer>
 
