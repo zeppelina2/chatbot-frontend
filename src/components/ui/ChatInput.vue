@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import type { QInput } from "quasar";
+import { onMounted, ref, watch } from "vue";
 
 interface Props {
+  chatId?: string;
   disabled?: boolean;
 }
 
@@ -14,6 +16,32 @@ const emit = defineEmits<{
 }>();
 
 const message = ref("");
+
+const inputRef = ref<QInput | null>(null);
+let focusPending = false;
+
+const focusOnOpen = () => {
+  focusPending = props.disabled;
+
+  if (!focusPending) {
+    inputRef.value?.focus();
+  }
+};
+
+onMounted(focusOnOpen);
+
+watch(() => props.chatId, focusOnOpen, { flush: "post" });
+
+// Ждём разблокировки только при открытии чата во время генерации.
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (!disabled && focusPending) {
+      focusOnOpen();
+    }
+  },
+  { flush: "post" },
+);
 
 const sendMessage = () => {
   const value = message.value.trim();
@@ -30,6 +58,7 @@ const sendMessage = () => {
 <template>
   <div class="chat-input">
     <q-input
+      ref="inputRef"
       v-model="message"
       class="chat-input__field"
       outlined
@@ -114,6 +143,10 @@ const sendMessage = () => {
       max-height: 260px;
       overflow-y: auto;
       resize: none;
+    }
+
+    :deep(textarea:not(:focus)) {
+      caret-color: transparent;
     }
 
     :deep(.q-field__append) {
